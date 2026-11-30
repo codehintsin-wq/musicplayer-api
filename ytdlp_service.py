@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
+import tempfile
 import time
 from typing import Any
 from pydantic import BaseModel
@@ -62,6 +64,23 @@ _stream_cache = _TTLCache(STREAM_CACHE_TTL)
 _search_cache = _TTLCache(SEARCH_CACHE_TTL)
 
 
+def _get_cookiefile() -> str | None:
+    """Return path to cookies.txt from YTDLP_COOKIES_PATH or base64 YTDLP_COOKIES_B64."""
+    explicit_path = os.getenv("YTDLP_COOKIES_PATH")
+    if explicit_path and os.path.exists(explicit_path):
+        return explicit_path
+
+    b64 = os.getenv("YTDLP_COOKIES_B64", "").strip()
+    if not b64:
+        return None
+
+    cookie_path = os.path.join(tempfile.gettempdir(), "yt_cookies.txt")
+    if not os.path.exists(cookie_path):
+        with open(cookie_path, "wb") as f:
+            f.write(base64.b64decode(b64))
+    return cookie_path
+
+
 def _best_thumbnail(entry: dict[str, Any], video_id: str) -> str:
     """Pick the highest-resolution thumbnail or fall back to standard YouTube URL."""
     thumbs = entry.get("thumbnails") or []
@@ -107,13 +126,16 @@ def _extract_search_sync(query: str, limit: int) -> list[TrackItem]:
 def _extract_stream_sync(video_id: str) -> StreamInfo:
     """Resolve a direct audio-only stream URL (.m4a/.opus) via yt-dlp."""
     url = f"https://www.youtube.com/watch?v={video_id}"
-    ydl_opts = {
+    ydl_opts: dict[str, Any] = {
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
         # Prefer m4a (AAC) first for universal iOS/Android compatibility, then bestaudio
         "format": "bestaudio[ext=m4a]/bestaudio/best",
     }
+    cookiefile = _get_cookiefile()
+    if cookiefile:
+        ydl_opts["cookiefile"] = cookiefile
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=False)
 
