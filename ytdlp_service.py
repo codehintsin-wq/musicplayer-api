@@ -65,19 +65,23 @@ _search_cache = _TTLCache(SEARCH_CACHE_TTL)
 
 
 def _get_cookiefile() -> str | None:
-    """Return path to cookies.txt from YTDLP_COOKIES_PATH or base64 YTDLP_COOKIES_B64."""
+    """Return path to cookies.txt from YTDLP_COOKIES_PATH or YTDLP_COOKIES_B64."""
     explicit_path = os.getenv("YTDLP_COOKIES_PATH")
     if explicit_path and os.path.exists(explicit_path):
         return explicit_path
 
-    b64 = os.getenv("YTDLP_COOKIES_B64", "").strip()
-    if not b64:
+    raw = os.getenv("YTDLP_COOKIES_B64", "").strip()
+    if not raw:
         return None
 
     cookie_path = os.path.join(tempfile.gettempdir(), "yt_cookies.txt")
-    if not os.path.exists(cookie_path):
-        with open(cookie_path, "wb") as f:
-            f.write(base64.b64decode(b64))
+    if raw.startswith("# Netscape") or raw.startswith("# HTTP Cookie"):
+        data = raw.encode("utf-8")
+    else:
+        data = base64.b64decode("".join(raw.split()))
+
+    with open(cookie_path, "wb") as f:
+        f.write(data)
     return cookie_path
 
 
