@@ -25,6 +25,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_proxy_client = httpx.AsyncClient(
+    timeout=None,
+    follow_redirects=True,
+    limits=httpx.Limits(max_keepalive_connections=20, max_connections=50),
+)
+
 TRENDING_QUERIES: dict[str, str] = {
     "malayalam": "latest malayalam hit songs audio",
     "hindi": "latest bollywood hindi hit songs audio",
@@ -96,9 +102,8 @@ async def proxy_audio(
     if range_header:
         upstream_headers["Range"] = range_header
 
-    client = httpx.AsyncClient(timeout=None, follow_redirects=True)
-    req = client.build_request("GET", info.stream_url, headers=upstream_headers)
-    resp = await client.send(req, stream=True)
+    req = _proxy_client.build_request("GET", info.stream_url, headers=upstream_headers)
+    resp = await _proxy_client.send(req, stream=True)
 
     passthrough_headers: dict[str, str] = {}
     for key in ("content-length", "content-range", "accept-ranges"):
@@ -115,7 +120,6 @@ async def proxy_audio(
                 yield chunk
         finally:
             await resp.aclose()
-            await client.aclose()
 
     return StreamingResponse(
         body_stream(),

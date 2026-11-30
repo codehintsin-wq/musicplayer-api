@@ -134,8 +134,14 @@ def _extract_stream_sync(video_id: str) -> StreamInfo:
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
+        "noplaylist": True,
         # Prefer m4a (AAC) first for universal iOS/Android compatibility, then bestaudio/mp4
         "format": "bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best",
+        "extractor_args": {
+            "youtube": {
+                "skip": ["dash", "hls"],
+            }
+        },
     }
     cookiefile = _get_cookiefile()
     if cookiefile:
